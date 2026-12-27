@@ -20,7 +20,6 @@ class MainActivity : Activity() {
 
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
-    val prefs = getSharedPreferences("p", MODE_PRIVATE)
     val root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setBackgroundColor(Color.parseColor("#F4F7FB"))
@@ -65,38 +64,7 @@ class MainActivity : Activity() {
     statusCard.addView(enableButton)
     root.addView(statusCard)
 
-    val keyCard = card().apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding(dp(16), dp(16), dp(16), dp(16))
-    }
-    val keyTitle = TextView(this).apply {
-      text = "مفتاح Anthropic"
-      textSize = 16f
-      setTypeface(typeface, android.graphics.Typeface.BOLD)
-      setTextColor(Color.parseColor("#182033"))
-    }
-    val key = EditText(this).apply {
-      hint = "sk-ant-..."
-      inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-      setText(prefs.getString("key", ""))
-      setTextColor(Color.parseColor("#182033"))
-      setHintTextColor(Color.parseColor("#98A2B3"))
-      setSingleLine(true)
-      background = fieldBackground()
-      setPadding(dp(14), dp(13), dp(14), dp(13))
-    }
-    keyCard.addView(keyTitle)
-    keyCard.addView(TextView(this).apply {
-      text = "يُحفظ على الجهاز ولا يُشارك خارج طلب الذكاء الاصطناعي"
-      textSize = 12f
-      setTextColor(Color.parseColor("#667085"))
-      setPadding(0, dp(6), 0, dp(10))
-    })
-    keyCard.addView(key)
-    root.addView(keyCard)
-
     val micButton = primaryButton("🎤  اضغط وقل الأمر") {
-      prefs.edit().putString("key", key.text.toString().trim()).apply()
       if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
         ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
       } else {
@@ -176,6 +144,6 @@ class MainActivity : Activity() {
     val cmd = d?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
     val s = AgentService.instance ?: return toast("فعّل خدمة التحكم أولاً")
     moveTaskToBack(true)
-    s.run(cmd, getSharedPreferences("p", MODE_PRIVATE).getString("key", "")!!)
+    s.run(cmd)
   }
 }
