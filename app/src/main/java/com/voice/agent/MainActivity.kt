@@ -76,6 +76,27 @@ class MainActivity : Activity() {
     }
     root.addView(micButton)
 
+    val commandField = EditText(this).apply {
+      hint = "اكتب أمرًا مثل: افتح واتساب"
+      setTextColor(Color.parseColor("#182033"))
+      setHintTextColor(Color.parseColor("#98A2B3"))
+      background = fieldBackground()
+      setPadding(dp(14), dp(12), dp(14), dp(12))
+      layoutParams = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+      ).apply { setMargins(0, dp(12), 0, dp(8)) }
+    }
+    val typedButton = primaryButton("تنفيذ الأمر المكتوب") {
+      val command = commandField.text.toString().trim()
+      val service = AgentService.instance
+      if (command.isEmpty()) toast("اكتب الأمر أولاً")
+      else if (service == null) toast("فعّل خدمة التحكم أولاً")
+      else service.run(command)
+    }
+    root.addView(commandField)
+    root.addView(typedButton)
+
     val tip = TextView(this).apply {
       text = "أمثلة: افتح واتساب  ·  افتح الإعدادات  ·  ارجع للخلف"
       textSize = 13f

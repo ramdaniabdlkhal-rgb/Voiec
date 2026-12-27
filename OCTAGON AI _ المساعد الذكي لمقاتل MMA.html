@@ -804,12 +804,38 @@
       feed.scrollTop = feed.scrollHeight;
     }
 
-    function sendChatMessage(text) {
+    async function sendChatMessage(text) {
       const trimmed = text.trim();
       if (!trimmed) return;
       state.chatHistory.push({ role: 'user', text: trimmed });
-      const reply = generateAICoachReply(trimmed);
-      state.chatHistory.push({ role: 'ai', text: reply });
+      state.chatHistory.push({ role: 'ai', text: 'أفكر في خطة النزال...' });
+      saveState();
+      renderChat();
+
+      const fallback = generateAICoachReply(trimmed);
+      let reply = fallback;
+      try {
+        const prompt = `أنت مدرب MMA عربي محترف. قدم نصيحة أمنية وواقعية ومختصرة بالعربية للمقاتل.
+صف لاعب وزن ${state.weightClass} كجم بوقفة ${state.stance} وأسلوب خصم ${state.oppStyle}.
+السؤال: ${trimmed}`;
+        const response = await fetch('https://text.pollinations.ai/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'openai',
+            messages: [
+              { role: 'system', content: 'أجب بالعربية فقط، كن عمليًا ولا تقدم وصفات خفض وزن خطرة.' },
+              { role: 'user', content: prompt }
+            ]
+          })
+        });
+        if (!response.ok) throw new Error(`AI unavailable: ${response.status}`);
+        const aiText = (await response.text()).trim();
+        if (aiText) reply = aiText;
+      } catch (error) {
+        reply = fallback;
+      }
+      state.chatHistory[state.chatHistory.length - 1] = { role: 'ai', text: reply };
       saveState();
       renderChat();
     }

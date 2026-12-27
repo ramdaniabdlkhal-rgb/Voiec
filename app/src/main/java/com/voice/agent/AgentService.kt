@@ -5,6 +5,10 @@ import android.os.*
 import android.view.*
 import android.view.accessibility.*
 import android.widget.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.*
 import java.util.concurrent.*
 
@@ -13,6 +17,12 @@ class AgentService : AccessibilityService() {
   private val ui = Handler(Looper.getMainLooper())
   @Volatile private var running = false
   private var panel: View? = null
+  private val http = OkHttpClient.Builder()
+    .connectTimeout(20, TimeUnit.SECONDS)
+    .readTimeout(30, TimeUnit.SECONDS)
+    .writeTimeout(20, TimeUnit.SECONDS)
+    .build()
+  private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
   private val danger = Regex("إرسال|أرسل|حذف|شراء|دفع|تحويل|send|delete|buy|pay|transfer", RegexOption.IGNORE_CASE)
 
   override fun onServiceConnected() { instance = this }
@@ -142,7 +152,47 @@ class AgentService : AccessibilityService() {
     if (known != null)
       return JSONObject().put("action", "tap").put("id", nodes.indexOf(known)).put("say", "النقر على العنصر")
 
-    return JSONObject().put("action", "done").put("say", "تعذر تنفيذ الأمر محلياً: $cmd")
+    val ai = planWithFreeAI(cmd, screen)
+    if (ai != null) {
+      val action = ai.optString("action")
+      val id = ai.optInt("id", -1)
+      if (action in listOf("tap", "type") && id in nodes.indices) return ai
+      if (action in listOf("back", "home", "scroll", "open", "done")) return ai
+    }
+    return JSONObject().put("action", "done").put("say", "تعذر تنفيذ الأمر: $cmd")
+  }
+
+  private fun planWithFreeAI(command: String, screen: StringBuilder): JSONObject? {
+    val prompt = """
+      أنت محلل أوامر أندرويد عربي. أرجع JSON فقط.
+      افهم الأمر، واختر action من: tap,type,scroll,back,home,open,done.
+      استخدم id لعنصر الشاشة عند وجوده، وtext للنص عند open/type، وsay وصفًا عربيًا موجزًا، وrisky=true للإرسال والحذف والشراء والدفع والتحويل.
+      إذا كان الأمر غير واضح أرجع done.
+      الأمر: $command
+      الشاشة: ${screen.toString().take(5000)}
+    """.trimIndent()
+    val body = JSONObject()
+      .put("model", "openai")
+      .put("messages", JSONArray().put(JSONObject()
+        .put("role", "system")
+        .put("content", "أنت منظم إجراءات للهاتف. أرجع JSON صالحًا فقط بلا Markdown."))
+        .put(JSONObject().put("role", "user").put("content", prompt)))
+      .toString()
+    val request = Request.Builder()
+      .url("https://text.pollinations.ai/")
+      .post(body.toRequestBody(jsonMediaType))
+      .header("Accept", "application/json")
+      .build()
+    return try {
+      http.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) return@use null
+        val raw = response.body?.string().orEmpty()
+        val jsonText = Regex("\\{.*\\}", RegexOption.DOT_MATCHES_ALL).find(raw)?.groupValues?.get(0) ?: raw
+        JSONObject(jsonText)
+      }
+    } catch (_: Exception) {
+      null
+    }
   }
 
   private fun overlay(vararg views: View) {
