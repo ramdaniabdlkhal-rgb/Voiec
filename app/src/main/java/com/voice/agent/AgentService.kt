@@ -50,7 +50,14 @@ class AgentService : AccessibilityService() {
           }
           history.append("$say (${if (ok) "تم" else "فشل"})\n")
         }
-      } catch (e: Exception) { result = "خطأ: ${e.message}" }
+      } catch (e: Exception) {
+        val detail = e.message.orEmpty()
+        result = if (Regex("\\b404\\b").containsMatchIn(detail)) {
+          "الخدمة المطلوبة غير متاحة حالياً. تحقق من الإعدادات."
+        } else {
+          "خطأ: ${detail.ifBlank { "تعذر تنفيذ الأمر" }}"
+        }
+      }
       running = false
       ui.post { hide(); Toast.makeText(this, result, Toast.LENGTH_LONG).show() }
     }.start()
@@ -117,7 +124,7 @@ class AgentService : AccessibilityService() {
     val tapMatch = Regex("(اضغط|انقر|اضغطي|اضغط على|انقر على)\\s*(.*)").find(command)
     val tapTarget = if (tapMatch != null) tapMatch.groupValues[2].trim() else ""
     val labelQuery = tapTarget.ifBlank {
-      Regex("(اضغط|انقر).*?([^\u0600-\u06FF\\s]+.*)").find(command)?.groupValues?.get(2)?.trim().orEmpty()
+      Regex("(اضغط|انقر).*?([^\\u0600-\\u06FF\\s]+.*)").find(command)?.groupValues?.get(2)?.trim().orEmpty()
     }
     if (labelQuery.isNotBlank()) {
       val target = nodes.firstOrNull {
